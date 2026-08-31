@@ -4,7 +4,11 @@
 \alias{generate_aggregation_code}
 \title{Generate data.table Aggregation Code from Metadata}
 \usage{
-generate_aggregation_code(table_name_filter, metadata_dt)
+generate_aggregation_code(
+  table_name_filter,
+  metadata_dt,
+  inferred_join_keys = NULL
+)
 }
 \arguments{
 \item{table_name_filter}{Character string, the name of the table for which to
@@ -12,6 +16,9 @@ generate aggregation code.}
 
 \item{metadata_dt}{A data.table containing the master metadata, created by
 calling \code{table_info()} for multiple tables and combining them.}
+
+\item{inferred_join_keys}{An optional character vector of column names discovered
+by the join engine. If provided, overrides the metadata's grouping variables.}
 }
 \value{
 A named character vector where each element is a runnable

@@ -1,6 +1,6 @@
 Package: DBmaps
 Title: An R Tool for Streamlining Database Joins
-Version: 0.0.0.9000
+Version: 0.1.1
 Authors@R: 
     c(
         person("Akshat", "Maurya", ,"codingmaster902@gmail.com", role = c("aut", "cre")),
@@ -14,7 +14,7 @@ Description:
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3
 Suggests: 
     knitr,
     rmarkdown,

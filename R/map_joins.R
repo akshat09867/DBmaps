@@ -4,14 +4,14 @@
 #' additional joins. Handles single- and multi-variable join keys.
 #'
 #' @param metadata_dt A data.table containing the master metadata.
-#' @param data_list A named list of data.tables (names match `table_name` in `metadata_dt`). 
+#' @param data_list A named list of data.tables (names match `table_name` in `metadata_dt`).
 #'        If provided, scans data to find inferred join paths. Defaults to `NULL`.
 #' @return A `data.table` representing the "Join Map" with columns:
 #'         `table_from`, `table_to`, `key_from`, `key_to`
 #' @importFrom data.table rbindlist is.data.table data.table
 #' @export
-map_join_paths <- function(metadata_dt, data_list = NULL) {
 
+map_join_paths <- function(metadata_dt, data_list = NULL) {
   if (!data.table::is.data.table(metadata_dt)) {
     stop("'metadata_dt' must be a data.table.")
   }
@@ -39,7 +39,7 @@ map_join_paths <- function(metadata_dt, data_list = NULL) {
 
     for (j in 1:nrow(all_pks)) {
       to_table_name <- all_pks[j, table_name]
-      key_to <- all_pks[j, identifier_columns][[1]]
+      key_to <- pks_raw[table_name == to_table_name, identifier_columns][[1]]
 
       if (from_table_name == to_table_name) next
 
@@ -66,27 +66,35 @@ map_join_paths <- function(metadata_dt, data_list = NULL) {
     for (tbl_name in names(data_list)) {
       dt <- data_list[[tbl_name]]
       for (col_name in names(dt)) {
-        if (anyDuplicated(dt[[col_name]]) == 0) {  
+        col_data <- dt[[col_name]]
+
+        if (is.list(col_data) || is.raw(col_data) || !is.atomic(col_data)) next
+
+        if (anyDuplicated(col_data) == 0) {
           pk_candidates[[length(pk_candidates) + 1]] <- list(
             table = tbl_name,
             column = col_name,
-            type = class(dt[[col_name]])[1],
-            values = dt[[col_name]]
+            type = class(col_data)[1],
+            values = col_data
           )
         }
       }
     }
-    
+
     for (from_tbl_name in names(data_list)) {
       from_dt <- data_list[[from_tbl_name]]
       for (from_col_name in names(from_dt)) {
-        fk_values <- unique(from_dt[[from_col_name]])
-        fk_type <- class(from_dt[[from_col_name]])[1]
-        
+        col_data <- from_dt[[from_col_name]]
+
+        if (is.list(col_data) || is.raw(col_data) || !is.atomic(col_data)) next
+
+        fk_values <- unique(col_data)
+        fk_type <- class(col_data)[1]
+
         for (pk in pk_candidates) {
-          if (from_tbl_name == pk$table) next  
-          if (fk_type != pk$type) next  
-          
+          if (from_tbl_name == pk$table) next
+          if (fk_type != pk$type) next
+
           if (all(fk_values %in% pk$values)) {
             all_paths[[length(all_paths) + 1]] <- data.table(
               table_from = from_tbl_name,
@@ -102,18 +110,12 @@ map_join_paths <- function(metadata_dt, data_list = NULL) {
 
   if (length(all_paths) == 0) {
     warning("No potential join paths were found.")
-    return(data.table(
-      table_from = character(),
-      table_to = character(),
-      key_from = list(),
-      key_to = list()
-    ))
+    return(data.table(table_from = character(), table_to = character(), key_from = list(), key_to = list()))
   }
-  
-  join_map_raw <- rbindlist(all_paths)
 
+  join_map_raw <- rbindlist(all_paths)
   join_map_raw[, temp_join_key := paste(
-    pmin(table_from, table_to), 
+    pmin(table_from, table_to),
     pmax(table_from, table_to),
     sapply(key_from, create_key_string),
     sapply(key_to, create_key_string)

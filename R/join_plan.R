@@ -1,57 +1,14 @@
 #' Create a Plan for Aggregating and Merging Tables
 #'
-#' This function acts as a "planner." It takes a user's request for a final
-#' dataset, finds a path using a join map, and creates a structured plan
-#' (or "recipe") of the necessary steps.
-#'
 #' @param base_table A character string specifying the main table.
 #' @param selections A named list specifying the columns or aggregations to include.
 #' @param metadata_dt The master metadata data.table.
 #' @param join_map An optional "Join Map" data.table produced by `map_join_paths()`.
 #'   If `NULL` (the default), the map will be generated automatically from the metadata.
-#' @param tables_dis An optional named list of data.tables used for data‑driven (inferred) join discovery. If `NULL`, only metadata‑driven joins are used.
-#'   If `NULL` (the default), the map will be generated automatically from the metadata.
-#' @return A list object representing the "join plan."
-#' @importFrom data.table is.data.table
+#' @param tables_dis An optional named list of data.tables used for data-driven (inferred) join discovery.
+#' @return A data.table representing the ordered plan steps.
+#' @importFrom data.table is.data.table rbindlist data.table
 #' @export
-#' @examples
-#' # --- 1. Define Metadata (Prerequisite) ---
-#' customers_meta <- table_info(
-#'  table_name = "customers",
-#'  source_identifier = "customers.csv",
-#'  identifier_columns = "customer_id",
-#'  key_outcome_specs = list(
-#'    list(OutcomeName = "CustomerCount", ValueExpression = 1, AggregationMethods = list(
-#'      list(AggregatedName = "CountByRegion", AggregationFunction = "sum", 
-#' GroupingVariables = "region")
-#'    ))
-#'  )
-#')
-#' transactions_meta <- table_info(
-#'   "transactions", "t.csv", "tx_id",
-#'   key_outcome_specs = list(list(OutcomeName = "Revenue", ValueExpression = quote(r),
-#'   AggregationMethods = list(list(AggregatedName = "RevenueByCustomer",
-#'   AggregationFunction = "sum", GroupingVariables = "customer_id"))))
-#' )
-#' master_metadata <- data.table::rbindlist(list(customers_meta, transactions_meta))
-#'
-#' # --- 2. Define the Desired Output ---
-#' user_selections <- list(
-#'   customers = "region",
-#'   transactions = "RevenueByCustomer"
-#' )
-#'
-#' # --- 3. Create the Join Plan WITHOUT providing the join_map ---
-#' # The function will now generate it automatically.
-#' join_plan <- create_join_plan(
-#'   base_table = "customers",
-#'   selections = user_selections,
-#'   metadata_dt = master_metadata
-#' )
-#'
-#' # --- 4. Inspect the Plan ---
-#' str(join_plan)
-#'
 create_join_plan <- function(base_table, selections, metadata_dt, join_map = NULL, tables_dis = NULL) {
   
   if (!is.character(base_table) || length(base_table) != 1) stop("'base_table' must be a single character string.")
@@ -74,63 +31,78 @@ create_join_plan <- function(base_table, selections, metadata_dt, join_map = NUL
   internal_plan$final_cols[[base_table]] <- selections[[base_table]]
   
   for (tbl_name in setdiff(target_tables, base_table)) {
-    path_to_base <- join_map[table_from == tbl_name & table_to == base_table]
+    path_to_base <- join_map[
+      (table_from == tbl_name & table_to == base_table) | 
+      (table_from == base_table & table_to == tbl_name)
+    ]
     
     if (nrow(path_to_base) == 0) {
-      warning("No direct path found from '", tbl_name, "' to '", base_table, "'. Skipping this table.'")
+      warning("No direct path found from '", tbl_name, "' to '", base_table, "'. Skipping this table.")
       next
     }
     
     path <- path_to_base[1, ]
-    join_key <- path$key_to[[1]]
-    selected_aggs <- selections[[tbl_name]]
-    agg_metadata <- metadata_dt[table_name == tbl_name & aggregated_name %in% selected_aggs]
+    if (path$table_from == tbl_name) {
+      key_from <- path$key_from[[1]]
+      key_to   <- path$key_to[[1]]
+    } else {
+      key_from <- path$key_to[[1]]
+      key_to   <- path$key_from[[1]]
+    }
     
+    selected_aggs <- selections[[tbl_name]]
+    
+    agg_col <- if ("aggregated_name" %in% names(metadata_dt)) "aggregated_name" else "variable_name"
+    agg_metadata <- metadata_dt[table_name == tbl_name & get(agg_col) %in% selected_aggs]
+    
+    found_match <- FALSE
     if (nrow(agg_metadata) > 0) {
-      agg_codes <- generate_aggregation_code(tbl_name, agg_metadata)
-      
-      found_match <- FALSE
-      for (i in seq_along(agg_codes)) {
-        grp_vars <- names(agg_codes)[i]
-        if (setequal(strsplit(grp_vars, ",")[[1]], join_key)) {
-          agg_code <- agg_codes[[i]]
+      for (m_idx in seq_len(nrow(agg_metadata))) {
+        g_var <- agg_metadata$grouping_variable[[m_idx]]
+        if (is.list(g_var)) g_var <- g_var[[1]]
+        
+        if (isTRUE(all.equal(sort(g_var), sort(key_from)))) {
           found_match <- TRUE
           break
         }
       }
-      
-      if (!found_match) {
-        stop(sprintf(
-          "No aggregation found for table '%s' matching join key: %s",
-          tbl_name, paste(join_key, collapse = ", ")
-        ))
-      }
-      
-      agg_table_name <- paste0("agg_", tbl_name)
-      
-      agg_code_with_assignment <- paste0(agg_table_name, " <- ", agg_code)
-      
-      internal_plan$aggregations[[agg_table_name]] <- list(
-        source_table = tbl_name,
-        new_name = agg_table_name,
-        code = agg_code_with_assignment  
-      )
-      
-      internal_plan$merges[[agg_table_name]] <- list(
-        left_table = base_table,
-        right_table = agg_table_name,
-        by = join_key
-      )
-      
-      internal_plan$final_cols[[agg_table_name]] <- agg_metadata$aggregated_name
     }
+    
+    if (!found_match) {
+      stop(sprintf(
+        "No aggregation found for table '%s' matching join key: %s",
+        tbl_name, paste(key_from, collapse = ", ")
+      ))
+    }
+    
+    agg_codes <- generate_aggregation_code(tbl_name, agg_metadata, inferred_join_keys = key_from)
+    agg_code <- agg_codes[[1]]
+    
+    agg_table_name <- paste0("agg_", tbl_name)
+    agg_code_with_assignment <- paste0(agg_table_name, " <- ", agg_code)
+    
+    internal_plan$aggregations[[agg_table_name]] <- list(
+      source_table = tbl_name,
+      new_name = agg_table_name,
+      code = agg_code_with_assignment  
+    )
+    
+    internal_plan$merges[[agg_table_name]] <- list(
+      left_table = base_table,
+      right_table = agg_table_name,
+      by_x = key_to,
+      by_y = key_from
+    )
+    
+    out_cols <- agg_metadata[[agg_col]]
+    internal_plan$final_cols[[agg_table_name]] <- out_cols
   }
   
   flat_plan_steps <- list()
   step_counter <- 1
   
   for (agg_step in internal_plan$aggregations) {
-    flat_plan_steps[[step_counter]] <- data.table(
+    flat_plan_steps[[step_counter]] <- data.table::data.table(
       step = step_counter,
       operation = "AGGREGATE",
       target = agg_step$new_name,
@@ -143,14 +115,20 @@ create_join_plan <- function(base_table, selections, metadata_dt, join_map = NUL
   left_tbl <- base_table
   for (merge_step in internal_plan$merges) {
     right_tbl <- merge_step$right_table
-    by_cols_str <- paste0("c('", paste(merge_step$by, collapse = "','"), "')")
-    
     target_tbl <- paste0("merged_step_", step_counter)
     
-    merge_code <- sprintf("%s <- merge(x = %s, y = %s, by = %s, all.x = TRUE)",
-                          target_tbl, left_tbl, right_tbl, by_cols_str)
+    if (identical(unname(merge_step$by_x), unname(merge_step$by_y))) {
+      by_cols_str <- paste0("c('", paste(merge_step$by_x, collapse = "','"), "')")
+      merge_code <- sprintf("%s <- merge(x = %s, y = %s, by = %s, all.x = TRUE)",
+                            target_tbl, left_tbl, right_tbl, by_cols_str)
+    } else {
+      by_x_str <- paste0("c('", paste(merge_step$by_x, collapse = "','"), "')")
+      by_y_str <- paste0("c('", paste(merge_step$by_y, collapse = "','"), "')")
+      merge_code <- sprintf("%s <- merge(x = %s, y = %s, by.x = %s, by.y = %s, all.x = TRUE)",
+                            target_tbl, left_tbl, right_tbl, by_x_str, by_y_str)
+    }
     
-    flat_plan_steps[[step_counter]] <- data.table(
+    flat_plan_steps[[step_counter]] <- data.table::data.table(
       step = step_counter,
       operation = "MERGE",
       target = target_tbl,
@@ -167,7 +145,7 @@ create_join_plan <- function(base_table, selections, metadata_dt, join_map = NUL
   select_code <- sprintf("final_data <- %s[, .SD, .SDcols = %s]",
                          left_tbl, final_cols_str)
   
-  flat_plan_steps[[step_counter]] <- data.table(
+  flat_plan_steps[[step_counter]] <- data.table::data.table(
     step = step_counter,
     operation = "SELECT",
     target = "final_data",
@@ -175,7 +153,7 @@ create_join_plan <- function(base_table, selections, metadata_dt, join_map = NUL
     code = select_code
   )
   
-  if (length(flat_plan_steps) == 0) return(data.table())
+  if (length(flat_plan_steps) == 0) return(data.table::data.table())
   
   return(data.table::rbindlist(flat_plan_steps))
 }

@@ -7,6 +7,8 @@
 #'   generate aggregation code.
 #' @param metadata_dt A data.table containing the master metadata, created by
 #'   calling `table_info()` for multiple tables and combining them.
+#' @param inferred_join_keys An optional character vector of column names discovered 
+#'   by the join engine. If provided, overrides the metadata's grouping variables.
 #' @return A named character vector where each element is a runnable
 #'   `data.table` code string, and the names correspond to the grouping variables.
 #' @importFrom data.table as.data.table
@@ -62,14 +64,17 @@
 #' revenue_by_customer_dt <- eval(parse(text = revenue_by_customer_code))
 #' print(revenue_by_customer_dt)
 #'
-
-generate_aggregation_code <- function(table_name_filter, metadata_dt) {
+generate_aggregation_code <- function(table_name_filter, metadata_dt, inferred_join_keys = NULL) {
   dt <- metadata_dt
-
+  
   table_meta <- dt[dt$table_name == table_name_filter]
   if (nrow(table_meta) == 0) {
     warning("No metadata found for table: ", table_name_filter)
     return(character(0))
+  }
+  
+  if (!is.null(inferred_join_keys)) {
+    table_meta$grouping_variable <- lapply(seq_len(nrow(table_meta)), function(x) inferred_join_keys)
   }
   
   group_keys <- sapply(table_meta$grouping_variable, function(x) {
@@ -83,7 +88,7 @@ generate_aggregation_code <- function(table_name_filter, metadata_dt) {
     group_meta <- meta_split[[group_key]]
     
     group_vars <- group_meta$grouping_variable[[1]]
-  aggregation_expressions <- mapply(
+    aggregation_expressions <- mapply(
       FUN = function(name, fn, expr) {
         final_fn <- switch(tolower(fn),
                            "count" = ".N",
@@ -106,7 +111,6 @@ generate_aggregation_code <- function(table_name_filter, metadata_dt) {
       expr = group_meta$value_expression,
       SIMPLIFY = TRUE, USE.NAMES = FALSE
     )
-
     
     j_clause <- paste(aggregation_expressions, collapse = ", ")
     by_clause <- paste0(".(", paste(group_vars, collapse = ", "), ")")
