@@ -4,19 +4,42 @@
 \alias{map_join_paths}
 \title{Discover Potential Join Paths from Metadata and Data}
 \usage{
-map_join_paths(metadata_dt, data_list = NULL)
+map_join_paths(
+  metadata_dt,
+  data_list = NULL,
+  allow_unnamed_joins = TRUE,
+  min_unmatched_coverage = 0.75,
+  min_unmatched_distinct = 5L
+)
 }
 \arguments{
-\item{metadata_dt}{A data.table containing the master metadata.}
+\item{metadata_dt}{A \code{data.table} containing the master metadata.}
 
-\item{data_list}{A named list of data.tables (names match \code{table_name} in \code{metadata_dt}).
-If provided, scans data to find inferred join paths. Defaults to \code{NULL}.}
+\item{data_list}{An optional named list of \code{data.table} objects (names match
+\code{table_name} in \code{metadata_dt}). If provided, scans data to infer join paths.
+Defaults to \code{NULL}.}
+
+\item{allow_unnamed_joins}{Logical; if \code{TRUE} (the default), allows inferred
+joins between columns whose names do not match when value-coverage and
+distinct-count thresholds are met. Set to \code{FALSE} to require column-name
+similarity for all inferred joins.}
+
+\item{min_unmatched_coverage}{Numeric between 0 and 1; minimum fraction of
+target primary-key values that must appear in a candidate foreign-key
+column when column names have no similarity match. Defaults to \code{0.75}.}
+
+\item{min_unmatched_distinct}{Integer; minimum number of distinct non-\code{NA}
+values required in a candidate foreign-key column when column names have no
+similarity match. Defaults to \code{5L}.}
 }
 \value{
 A \code{data.table} representing the "Join Map" with columns:
-\code{table_from}, \code{table_to}, \code{key_from}, \code{key_to}
+\code{table_from}, \code{table_to}, \code{key_from}, \code{key_to} (where \code{key_from} and
+\code{key_to} are list-columns).
 }
 \description{
 Analyzes metadata for explicit joins and optionally scans data to infer
-additional joins. Handles single- and multi-variable join keys.
+additional joins using primary-key uniqueness, value containment, column-name
+similarity scoring, and coverage filtering. Handles single- and multi-variable
+join keys.
 }

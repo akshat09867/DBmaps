@@ -9,24 +9,40 @@ create_join_plan(
   selections,
   metadata_dt,
   join_map = NULL,
-  tables_dis = NULL
+  tables_dis = NULL,
+  allow_cartesian = FALSE
 )
 }
 \arguments{
-\item{base_table}{A character string specifying the main table.}
+\item{base_table}{A single character string specifying the main (base) table
+defining the row grain of the final output.}
 
-\item{selections}{A named list specifying the columns or aggregations to include.}
+\item{selections}{A named list mapping table names to character vectors of
+raw columns or aggregated metric names to include in the output.}
 
-\item{metadata_dt}{The master metadata data.table.}
+\item{metadata_dt}{A \code{data.table} containing the master metadata.}
 
-\item{join_map}{An optional "Join Map" data.table produced by \code{map_join_paths()}.
-If \code{NULL} (the default), the map will be generated automatically from the metadata.}
+\item{join_map}{An optional "Join Map" \code{data.table} produced by
+\code{map_join_paths()}. If \code{NULL} (the default), the map is generated
+automatically from \code{metadata_dt} and \code{tables_dis}.}
 
-\item{tables_dis}{An optional named list of data.tables used for data-driven (inferred) join discovery.}
+\item{tables_dis}{An optional named list of \code{data.table} objects used for
+data-driven join discovery, row-count cost estimation, and raw-column
+detection. Defaults to \code{NULL}.}
+
+\item{allow_cartesian}{Logical; if \code{FALSE} (the default), skips targets that
+are both intermediate and terminal when they cannot be safely aggregated
+without losing downstream keys. If \code{TRUE}, allows cartesian merges (passing
+\code{allow.cartesian = TRUE} to \code{merge()}) or pre-aggregates derived metrics and
+bridges downstream keys from the raw table.}
 }
 \value{
-A data.table representing the ordered plan steps.
+A \code{data.table} representing the ordered plan steps with columns:
+\code{step}, \code{operation}, \code{target}, \code{details}, and \code{code}.
 }
 \description{
-Create a Plan for Aggregating and Merging Tables
+Computes shortest join paths from \code{base_table} using table-size costs and
+metadata grain overrides, then generates an ordered sequence of \code{data.table}
+aggregation, bridge, merge, and selection steps that preserve the grain of
+\code{base_table}.
 }

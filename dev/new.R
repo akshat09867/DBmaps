@@ -1,162 +1,215 @@
-# products_info <- table_info(
-#   table_name = "products",
-#   source_identifier = "products.csv",
-#   identifier_columns = "product_id",
-#   key_outcome_specs = list(
-#     list(OutcomeName = "ProductCount", ValueExpression = 1, AggregationMethods = list(
-#       list(AggregatedName = "ProductsPerCategory", AggregationFunction = "sum", GroupingVariables = "category")
-#     ))
-#   )
-# )
+library(DBI)
+library(RSQLite)
+library(data.table)
 
-# transactions_info <- table_info(
-#   table_name = "transactions",
-#   source_identifier = "transactions.csv",
-#   identifier_columns = c("customer_id", "product_id", "time"),
-#   key_outcome_specs = list(
-#     list(OutcomeName = "Revenue", ValueExpression = quote(price * quantity), AggregationMethods = list(
-#       list(AggregatedName = "RevenueByCustomer", AggregationFunction = "sum", GroupingVariables = "customer_id"),
-#       list(AggregatedName = "RevenueByProduct", AggregationFunction = "sum", GroupingVariables = "product_id")
-#     )),
-#     list(OutcomeName = "UnitsSold", ValueExpression = quote(quantity), AggregationMethods = list(
-#       list(AggregatedName = "TotalUnitsByCustomer", AggregationFunction = "sum", GroupingVariables = "customer_id")
-#     ))
-#   )
-# )
+# db_url <- "https://github.com/lovasoa/TPCH-sqlite/releases/download/v1.0/TPC-H.db"
+# db_path <- "TPC-H.db"
+#
+# # Use system curl which handles large files robustly
+# system(sprintf("curl -L -o %s %s", shQuote(db_path), shQuote(db_url)))
+#
+# con <- dbConnect(SQLite(), db_path)
+# all_tables <- dbListTables(con)
+# tcp_data <- lapply(all_tables, function(tbl) {
+#   dt <- as.data.table(dbReadTable(con, tbl))
+#   setnames(dt, tolower(names(dt)))
+#   return(dt)
+# })
+# names(tcp_data) <- tolower(all_tables)
+# tcp <- tcp_data
+# dbDisconnect(con)
 
-# views_info <- table_info(
-#   table_name = "views",
-#   source_identifier = "views.csv",
-#   identifier_columns = c("customer_id", "product_id", "time"),
-#   key_outcome_specs = list(
-#     list(OutcomeName = "ViewCount", ValueExpression = 1, AggregationMethods = list(
-#       list(AggregatedName = "ViewsByProduct", AggregationFunction = "count", GroupingVariables = "product_id"),
-#       list(AggregatedName = "ViewsByCustomer", AggregationFunction = "count", GroupingVariables = "customer_id")
-#     ))
-#   )
-# )
+# customer, lineitem, orders, part, partsupp
+# print(tcp)
 
+rds_path <- "tpch_small.rds"
 
+if (file.exists(rds_path)) {
+  tcp <- readRDS(rds_path)
+} else {
+  db_url  <- "https://github.com/lovasoa/TPCH-sqlite/releases/download/v1.0/TPC-H-small.db"
+  db_path <- "TPC-H-small.db"
 
-# # 2. Compile Metadata Registry
-# meta <- create_metadata_registry()
-# meta <- add_table(meta, products_info)
-# meta <- add_table(meta, transactions_info)
-# meta <- add_table(meta, views_info)
+  if (!file.exists(db_path)) {
+    system(sprintf("curl -L -o %s %s", shQuote(db_path), shQuote(db_url)))
+  }
 
+  con <- dbConnect(SQLite(), db_path)
+  all_tables <- dbListTables(con)
+  tcp <- lapply(all_tables, function(tbl) {
+    dt <- as.data.table(dbReadTable(con, tbl))
+    setnames(dt, tolower(names(dt)))
+    dt
+  })
+  names(tcp) <- tolower(all_tables)
+  dbDisconnect(con)
 
-# print(map_join_paths(meta))
+  saveRDS(tcp, rds_path)
+}
 
-# selections <- list(
-# products = c("product_id", "category"),
-# transactions = "RevenueByProduct",
-# views = "ViewsByProduct"
-# )
-# # 4. Synthesize execution plan
-# plan <- create_join_plan(
-# base_table = "products",
-# selections = selections,
-# metadata_dt = meta
-# )
-# all_tables <- list(
-#   customers = customers,
-#   products = products,
-#   transactions = transactions,
-#   views = views
-# )
+# Define metadata specifications for TPC-H tables
 
-# transactions[, time := as.POSIXct(time, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")]
-# views[, time := as.POSIXct(time, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")]
-
-# out <- execute_join_plan(plan, all_tables)
-# print(out)
-
-
-
-# 1. Define relational and computational metadata
-
-customers_info <- table_info(
-  table_name         = "customers",
-  source_identifier  = "customers.csv",
-  identifier_columns = "CustomerID",
-  key_outcome_specs  = list(
-    list(
-      OutcomeName        = "CustomerCount",
-      ValueExpression    = 1,
-      AggregationMethods = list(
-        list(AggregatedName      = "TotalCustomers",
-             AggregationFunction = "count",
-             GroupingVariables   = "CustomerID")
+  # 1. Customers (Base Table)
+ cus <- table_info(
+    table_name = "customer",
+    source_identifier = "customer.tbl",
+    identifier_columns = c("c_custkey"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "CustomerDetails",
+        ValueExpression = quote(c_name),
+        AggregationMethods = list(list(AggregatedName = "c_name", AggregationFunction = "first", GroupingVariables = "c_custkey"))
       )
     )
   )
-)
 
-orders_info <- table_info(
-  table_name        = "orders",
-  source_identifier = "orders.csv",
-  identifier_columns = c("OrderID", "CustomerID"),
-  key_outcome_specs = list(
-    list(
-      OutcomeName        = "OrderCount",
-      ValueExpression    = 1,
-      AggregationMethods = list(
-        list(AggregatedName      = "TotalOrders", 
-             AggregationFunction = "count", 
-             GroupingVariables   = "CustomerID")
+  # 2. Nation (Dimension)
+ na <- table_info(
+    table_name = "nation",
+    source_identifier = "nation.tbl",
+    identifier_columns = c("n_nationkey"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "NationDetails",
+        ValueExpression = quote(n_name),
+        AggregationMethods = list(list(AggregatedName = "n_name", AggregationFunction = "first", GroupingVariables = "n_nationkey"))
       )
     )
   )
-)
 
-order_details_info <- table_info(
-  table_name        = "order_details",
-  source_identifier = "order_details.csv",
-  identifier_columns = c("OrderID", "ProductID"),
-  key_outcome_specs = list(
-    list(
-      OutcomeName        = "LineSpend",
-      ValueExpression    = quote(UnitPrice * Quantity),
-      AggregationMethods = list(
-        list(AggregatedName      = "TotalSpend", 
-             AggregationFunction = "sum", 
-             GroupingVariables   = "OrderID")
+  # 3. Orders (Fact Table)
+  or <- table_info(
+    table_name = "orders",
+    source_identifier = "orders.tbl",
+    identifier_columns = c("o_orderkey"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "TotalOrderRevenue",
+        ValueExpression = quote(o_totalprice),
+        AggregationMethods = list(
+          list(
+            AggregatedName = "TotalRevenue",
+            AggregationFunction = "sum",
+            GroupingVariables = "o_custkey"
+          )
+        )
       )
     )
   )
-)
 
-# 2. Compile Metadata Registry
+  # 4. Supplier (Dimension)
+  su <- table_info(
+    table_name = "supplier",
+    source_identifier = "supplier.tbl",
+    identifier_columns = c("s_suppkey"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "SupplierDetails",
+        ValueExpression = quote(s_name),
+        AggregationMethods = list(list(AggregatedName = "s_name", AggregationFunction = "first", GroupingVariables = "s_nationKey"))
+      )
+    )
+  )
+
+  # 5. Part (Dimension)
+  pa <- table_info(
+    table_name = "part",
+    source_identifier = "part.tbl",
+    identifier_columns = c("p_partkey"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "PartDetails",
+        ValueExpression = quote(p_name),
+        AggregationMethods = list(list(AggregatedName = "p_name", AggregationFunction = "first", GroupingVariables = "p_partkey"))
+      )
+    )
+  )
+
+  # 6. PartSupp (Dimension / Bridge)
+ pau <-  table_info(
+    table_name = "partsupp",
+    source_identifier = "partsupp.tbl",
+    identifier_columns = c("ps_partkey", "ps_suppkey"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "SupplyCostInfo",
+        ValueExpression = quote(ps_supplycost),
+        AggregationMethods = list(list(AggregatedName = "ps_supplycost", AggregationFunction = "first", GroupingVariables = c("ps_partkey", "ps_suppkey")))
+      )
+    )
+  )
+
+  # 7. Lineitem (Fact Table)
+  lin <- table_info(
+    table_name = "lineitem",
+    source_identifier = "lineitem.tbl",
+    identifier_columns = c("l_orderkey", "l_linenumber"),
+    key_outcome_specs = list(
+      list(
+        OutcomeName = "LineItemQty",
+        ValueExpression = quote(l_quantity),
+        AggregationMethods = list(
+          list(
+            AggregatedName = "TotalQuantity",
+            AggregationFunction = "sum",
+            GroupingVariables = "l_orderkey"
+          )
+        )
+      )
+    )
+  )
+
+
 meta <- create_metadata_registry()
-meta <- add_table(meta, customers_info)
-meta <- add_table(meta, orders_info)
-meta <- add_table(meta, order_details_info)
+meta <- add_table(meta, cus)
+meta <- add_table(meta, na)
+meta <- add_table(meta, pa)
+meta <- add_table(meta, su)
+meta <- add_table(meta, pau)
+meta <- add_table(meta, lin)
+meta <- add_table(meta, or)
 
-# 3. Define target outcomes relative to 'customers' base table
+
+
+# Define selections across the TPC-H schema graph
 selections <- list(
-  customers     = c("CustomerID", "CompanyName"),
-  orders        = "TotalOrders",
-  order_details = "TotalSpend"
+  customer = c("c_custkey", "c_name"),
+  nation    = c("n_name"),
+  orders    = c("TotalRevenue"),
+  lineitem  = c("TotalQuantity"),
+  supplier  = c("s_name"),
+  part      = c("p_name")
 )
 
-# 4. Synthesize execution plan
+tables_dis <- list(
+  customer = as.data.table(tcp$customer),
+  nation   = as.data.table(tcp$nation),
+  supplier = as.data.table(tcp$supplier),
+  lineitem = as.data.table(tcp$lineitem),
+  part     = as.data.table(tcp$part),
+  partsupp = as.data.table(tcp$partsupp),
+  orders   = as.data.table(tcp$orders)
+)
+
+
+join_map <- map_join_paths(meta, tables_dis)
+print(join_map)
+
+
+
+# Generate the execution plan
 plan <- create_join_plan(
-  base_table  = "customers",
-  selections  = selections,
-  metadata_dt = meta
+  base_table = "customer",
+  join_map = explicit_join_map,
+  selections = selections,
+  metadata_dt = meta,
+  tables_dis = tables_dis,
+  allow_cartesian = TRUE
 )
 
-# 5. Generate and render the Directed Acyclic Graph (DAG)
-plot_join_plan(plan)
+# View the generated execution steps and code
 print(plan)
 
 
-
-
-# users <- data.table(
-#   id_user = 1:5,
-#   user_name = c("a", "b", "c", "d", "e"),
-#   signup_date = as.Date("2026-01-01") + 1:5
-# )
-# pre <- discover_metadata(list(Users = users))
-# print(pre)
+ex <- execute_join_plan(plan, tables_dis)
+print(ex)

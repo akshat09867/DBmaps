@@ -5,3 +5,7 @@
 ^dev$
 ^Readme\.md$
 ^cran-comments\.md$
+^TPC-H\.db$
+^TPC-H-small\.db$
+^nycflights13\.sqlite$
+^tpch_small\.rds$

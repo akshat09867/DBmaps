@@ -1,18 +1,8 @@
 library(data.table)
 
-# path_customers <- system.file("extdata", "customers.csv", package = "DBmaps")
-# path_products <- system.file("extdata", "products.csv", package = "DBmaps")
-# path_transactions <- system.file("extdata", "transactions.csv", package = "DBmaps")
-# path_views <- system.file("extdata", "views.csv", package = "DBmaps")
+transactions$time <- as.POSIXct(transactions$time, origin = "1970-01-01", tz = "UTC")
+views$time <- as.POSIXct(views$time, origin = "1970-01-01", tz = "UTC")
 
-
-# customers <- fread(path_customers)
-# products <- fread(path_products)
-# transactions <- fread(path_transactions)
-# views <- fread(path_views)
-
-transactions[, time := as.POSIXct(time, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")]
-views[, time := as.POSIXct(time, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")]
 
 cat("--- All 4 Raw Data Tables Loaded Successfully ---\n\n")
 
@@ -70,16 +60,16 @@ meta <- add_table(meta, customers_info)
 meta <- add_table(meta, products_info)
 meta <- add_table(meta, transactions_info)
 meta <- add_table(meta, views_info)
-print(meta)
+# print(meta)
 all_tables <- list(
   customers = customers,
   products = products,
   transactions = transactions,
   views = views
 )
-
-# paths <- map_join_paths(meta, all_tables)
-# print(paths)
+print(customers)
+paths <- map_join_paths(meta, all_tables)
+print(paths)
 plan <- create_join_plan(
   "products",
   selections = list(
@@ -90,15 +80,20 @@ plan <- create_join_plan(
   metadata_dt = meta,
   join_map = paths
 )
-# print(plan)
+print(plan)
 visualize <- plot_join_plan(plan)
 # print(visualize)
 final_dt <- execute_join_plan(plan, all_tables)
 print(final_dt)
 
-library(DBI)
-library(RSQLite)
-library(data.table)
+
+
+
+
+
+# library(DBI)
+# library(RSQLite)
+# library(data.table)
 
 # 1. Correct live path to the SQLite binary
 # db_url <- "https://github.com/jpwhite3/northwind-SQLite3/raw/main/dist/northwind.db"
@@ -284,22 +279,22 @@ library(data.table)
 
 # # WHAT TO LOOK FOR:
 # # Check `test_A` to see which column was selected as the Primary Key (identifier_columns).
-# # If the regex is flawed, it might pick `amount_paid`, `is_valid`, or `invoice_void` 
+# # If the regex is flawed, it might pick `amount_paid`, `is_valid`, or `invoice_void`
 # # instead of (or alongside) `transaction_id`.
 # print(test_A)
 
 
 # # A tiny lookup table with currently only one active row
 # tax_rates <- data.table(
-#   tax_id = 1, 
-#   tax_name = "Standard", 
+#   tax_id = 1,
+#   tax_name = "Standard",
 #   rate = 0.05
 # )
 
 # # A fact table referencing it
 # sales <- data.table(
-#   sale_id = 1:4, 
-#   tax_id = c(1, 1, 1, 1), 
+#   sale_id = 1:4,
+#   tax_id = c(1, 1, 1, 1),
 #   amount = c(100, 200, 150, 300)
 # )
 
@@ -417,48 +412,48 @@ library(data.table)
 
 # plot <- plot_join_plan(nw_plan)
 # print(plot)
-
-flights_info <- table_info(
-  table_name        = "flights",
-  source_identifier = "flights",
-  identifier_columns = c("year", "month", "day", "flight", "carrier"),
-  key_outcome_specs = list(
-    list(
-      OutcomeName        = "FlightCount",
-      ValueExpression    = 1,
-      AggregationMethods = list(
-        list(AggregatedName = "TotalDepartures", AggregationFunction = "count", GroupingVariables = "origin")
-      )
-    ),
-    list(
-      OutcomeName        = "DepDelay",
-      ValueExpression    = quote(dep_delay),
-      AggregationMethods = list(
-        list(AggregatedName = "MeanDepDelay", AggregationFunction = "mean", GroupingVariables = "origin")
-      )
-    )
-  )
-)
-
-weather_info <- table_info(
-  table_name = "weather",
-  source_identifier = "weather",
-  identifier_columns = c("origin", "year", "month", "day", "hour"),
-  key_outcome_specs = list(
-    list(
-    OutcomeName = "WinSpeed",
-    ValueExpression = quote(wind_speed),
-    AggregationMethods = list(
-      list(AggregatedName = "MedWindSpeed", AggregationFunction = "median", GroupingVariables = "origin")
-    ))
-  )
-)
+#
+# flights_info <- table_info(
+#   table_name        = "flights",
+#   source_identifier = "flights",
+#   identifier_columns = c("year", "month", "day", "flight", "carrier"),
+#   key_outcome_specs = list(
+#     list(
+#       OutcomeName        = "FlightCount",
+#       ValueExpression    = 1,
+#       AggregationMethods = list(
+#         list(AggregatedName = "TotalDepartures", AggregationFunction = "count", GroupingVariables = "origin")
+#       )
+#     ),
+#     list(
+#       OutcomeName        = "DepDelay",
+#       ValueExpression    = quote(dep_delay),
+#       AggregationMethods = list(
+#         list(AggregatedName = "MeanDepDelay", AggregationFunction = "mean", GroupingVariables = "origin")
+#       )
+#     )
+#   )
+# )
+#
+# weather_info <- table_info(
+#   table_name = "weather",
+#   source_identifier = "weather",
+#   identifier_columns = c("origin", "year", "month", "day", "hour"),
+#   key_outcome_specs = list(
+#     list(
+#     OutcomeName = "WinSpeed",
+#     ValueExpression = quote(wind_speed),
+#     AggregationMethods = list(
+#       list(AggregatedName = "MedWindSpeed", AggregationFunction = "median", GroupingVariables = "origin")
+#     ))
+#   )
+# )
 
 
 # 2. Compile Metadata Registry
-flights_meta <- create_metadata_registry()
-flights_meta <- add_table(flights_meta, flights_info)
-flights_meta <- add_table(flights_meta, weather_info)
+# flights_meta <- create_metadata_registry()
+# flights_meta <- add_table(flights_meta, flights_info)
+# flights_meta <- add_table(flights_meta, weather_info)
 
 #   tables_dis  = list(
 #     airports = as.data.table(f$airports),

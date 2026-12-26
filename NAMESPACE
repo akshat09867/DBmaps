@@ -9,8 +9,10 @@ export(generate_aggregation_code)
 export(map_join_paths)
 export(plot_join_plan)
 export(table_info)
-importFrom(data.table,as.data.table)
-importFrom(data.table,data.table)
-importFrom(data.table,is.data.table)
-importFrom(data.table,rbindlist)
-importFrom(data.table,setcolorder)
+importFrom(data.table,
+  as.data.table,
+  data.table,
+  is.data.table,
+  rbindlist,
+  setcolorder
+)

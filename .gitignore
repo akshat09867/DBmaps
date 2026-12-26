@@ -11,3 +11,6 @@ syntax_cache/
 /doc/
 /Meta/
 vignettes/*.swp
+*.db
+*.sqlite
+*.rds
